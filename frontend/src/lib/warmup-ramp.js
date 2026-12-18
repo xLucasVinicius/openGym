@@ -229,3 +229,17 @@ export const sameOwnRows = (a, b) => JSON.stringify((a || []).map(cleanOwnRow)) 
 
 /** A block as one short line: "Bar × 10 · 40% × 5 · 60% × 3". `bar` is the translated word. */
 export const ownRowsLine = (rows, bar = 'Bar') => (rows || []).map(r => isoRun((r.wb ? bar : r.wp === 0 ? '0' : r.wp + '%') + ' × ' + r.r)).join(' · ')
+
+/**
+ * The warm-up block an exercise missed because it opened with no work weight, built when the first
+ * work set gets its first weight mid-workout. A new exercise with "My own" or Auto opened cold:
+ * warmupBlock has no weight to take a share of, and liveReramp only re-aims rows that exist.
+ * Null when nothing is due: the old weight was a real one, a warm-up row is already there (yours,
+ * or one you kept after deleting the rest), a set is already done, or the source is not auto or own.
+ */
+export function blockOnFirstWeight(S, cfg, rows, prev, opts) {
+  if (Number(prev) > 0 || !(workLoadOf(rows) > 0)) return null
+  if ((rows || []).some(r => isWarmupRow(r) || r.done)) return null
+  const block = warmupBlock(S, cfg, rows, opts)
+  return block && block.length ? [...block, ...rows] : null
+}

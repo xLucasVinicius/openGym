@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoRungs, rungRows, warmupSource, warmupBlock, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
+import { autoRungs, rungRows, warmupSource, warmupBlock, blockOnFirstWeight, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
 import { snapDown, rungWeight } from './warmup-snap.js'
 import { liveReramp, rerampWarmups } from './history.ts'
 import { buildPlannedEntry, buildSessionEntries, buildSessionEntry } from './session-start.js'
@@ -232,5 +232,28 @@ describe('saving today’s warm-ups as your own', () => {
   })
   it('a block of your own with nothing to warm up toward is empty', () => {
     expect(warmupBlock(state(), cfg(BENCH, { weight: 0, warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }), [{ w: 0, r: 5 }], { grid: 2.5 })).toEqual([])
+  })
+})
+
+describe('an exercise that opened with no work weight', () => {
+  const own = [{ wp: 40, r: 10 }, { wp: 60, r: 6 }, { wp: 80, r: 3 }]
+  const c = cfg(LEGEXT, { weight: 0, warmup: 'own', warmupRows: own })
+  const opts = { grid: 2.5, floor: 0, unit: 'kg' }
+
+  it('opens with no warm-ups, and gets "My own" rows when the first weight is typed', () => {
+    const e = planned(state(), c)
+    expect(warm(e.sets)).toEqual([])
+    const typed = e.sets.map((r, i) => (i === 0 ? { ...r, w: 50 } : r))
+    const out = blockOnFirstWeight(state(), c, typed, 0, opts)
+    expect(pairs(out)).toEqual([[20, 10], [30, 6], [40, 3]])
+    expect(out.filter(r => !isWarmupRow(r))).toHaveLength(typed.length)
+  })
+
+  it('leaves a block alone once there is one, after a done set, or when the old weight was real', () => {
+    const rows = [{ w: 50, r: 8, done: false }, { w: 50, r: 8, done: false }]
+    expect(blockOnFirstWeight(state(), c, rows, 40, opts)).toBeNull()
+    expect(blockOnFirstWeight(state(), c, [{ ...rows[0], done: true }, rows[1]], 0, opts)).toBeNull()
+    expect(blockOnFirstWeight(state(), c, [{ w: 20, r: 10, warmup: true, phase: 'warmup' }, ...rows], 0, opts)).toBeNull()
+    expect(blockOnFirstWeight(state(), { ...c, warmup: 'none' }, rows, 0, opts)).toBeNull()
   })
 })
