@@ -48,7 +48,10 @@ export const warmupModeOf = cfg => (WARMUP_MODES.includes(cfg?.warmup) ? cfg.war
 // Lifts that move several joints under load. Read off the name, because the catalogue has no
 // such field; the isolation words win, so a "leg extension" or a "calf press" is not a squat.
 const COMPOUND = /squat|deadlift|\bpress\b|\brow\b|rowing|pull-?up|chin-?up|\bdips?\b|lunge|clean|snatch|jerk|thrust|good ?morning|step-?up|push-?up|leg press|hack|rack pull|pulldown|pull-down|swing|carry|floor press|landmine/i
-const ISOLATION = /curl|extension|raise|\bfly\b|flye|kickback|shrug|calf|crunch|pullover|pushdown|push-down|face pull|wrist|adduct|abduct|lateral|stretch|twist|\bsit-?up/i
+// "lateral" and "twist" are whole words: a bare substring read "unilateral row", "ipsilateral
+// split squat" and "twisting row" as isolation, and so did "lateral pulldown" and "lateral lunge",
+// which are a lat pulldown and a side lunge. Those lost their warm-ups under "Auto for compounds".
+const ISOLATION = /curl|extension|raise|\bfly\b|flye|kickback|shrug|calf|crunch|pullover|pushdown|push-down|face pull|wrist|adduct|abduct|\blateral\b(?! (?:pull-?down|wide pulldown|high row|lunge|squat|step))|stretch|\btwist\b|\bsit-?up/i
 const SOFT_CATS = new Set(['stretching', 'mobility', 'yoga', 'pilates', 'cardio', 'rehab'])
 
 /** Whether an exercise is a compound lift, for "Auto for compounds". */

@@ -23,6 +23,14 @@ describe('compound or isolation', () => {
     expect(isCompoundEx(RAISE)).toBe(false)
     expect(isCompoundEx(LEGEXT)).toBe(false)
   })
+
+  it('lat pulldowns, unilateral rows, lateral lunges and twisting rows are compounds; a lateral raise is not', () => {
+    expect(isCompoundEx('1870')).toBe(true) // lever lateral pulldown (plate loaded)
+    expect(isCompoundEx('1313')).toBe(true) // lever unilateral row
+    expect(isCompoundEx('1410')).toBe(true) // barbell lateral lunge
+    expect(isCompoundEx('4048')).toBe(true) // dumbbell ipsilateral split squat
+    expect(isCompoundEx('0334')).toBe(false) // dumbbell lateral raise
+  })
 })
 
 describe('the ramp by load', () => {
