@@ -59,7 +59,7 @@ import { progressionGuidance } from '../lib/progression-copy.js'
 import { rpeAs } from '../lib/programmes.js'
 import { buildPlannedEntry, buildSessionEntry, plannedConfigOf, builtOutOfProgression } from '../lib/session-start.js'
 import { routineChangesFromEntry, updateRoutineFromEntry, routineSlotIndex, ownWarmupsChange, keepOwnWarmups, replaceSlotExercise } from '../lib/routines.ts'
-import { ownRowsLine } from '../lib/warmup-ramp.js'
+import { ownRowsLine, rebuiltWarmupBlock } from '../lib/warmup-ramp.js'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 // Opened in the same tick as the menu closes, like every other sheet from that menu: a sheet that
 // opened a moment later (after a dynamic import) took the menu's history entry with it on close.
@@ -166,12 +166,18 @@ function StartChooser() {
 // The open warm-ups follow the first work set when its weight changes mid-workout (#156,
 // lib/history.js liveReramp): 100 → 110 and the rungs not done yet move with it, on this gym's
 // plates. A rung you typed yourself or already did stays. `e` is the entry in its own unit.
-function rerampOpen(s, e, i) {
+// An auto or "My own" block nobody touched is built again for the new weight (lib/warmup-ramp.js
+// rebuiltWarmupBlock), so an exercise that opened with no weight gets its warm-ups once you type
+// one, a digit or a + at a time. `prev` is the first work set's old weight.
+function rerampOpen(s, e, i, prev) {
   if (!e?.sets || isWarmupRow(e.sets[i]) || e.sets.findIndex(x => !isWarmupRow(x)) !== i) return
   const cfg = { ...(e.target || {}), id: e.id }
   if (modeOf(cfg) !== 'reps') return
   const V = exView(s, e.id)
-  e.sets = liveReramp(e.sets, dropGrid(V, cfg), barFloor(V, e.id), isAssisted(cfg))
+  const opts = { grid: dropGrid(V, cfg), floor: barFloor(V, e.id), unit: V.unit }
+  const built = rebuiltWarmupBlock(V, cfg, e.sets, prev, opts)
+  if (built) { e.sets = built; return }
+  e.sets = liveReramp(e.sets, opts.grid, opts.floor, isAssisted(cfg))
 }
 
 // A set-row column's number as it is shown. Most columns show what is stored; one with a `view`
@@ -322,7 +328,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       row.sides[side].weightOrigin = WEIGHT_ORIGIN_MANUAL
       e.sets[i] = markWarmupEdited(row, field)
       e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep, { prev })
-      rerampOpen(s, e, i)
+      rerampOpen(s, e, i, prev)
     }), true)
   }
   // Drop/burst edits accept an optional `side` ('L'|'R'): present for a per-side row (edits that
@@ -1681,7 +1687,7 @@ function ActiveWorkout() {
       // Only the later sets that still held this set's old weight follow (#1166): a pyramid's
       // or last time's per-set loads stay their own.
       e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep, { prev })
-      rerampOpen(useStore.getState().S, e, i)
+      rerampOpen(useStore.getState().S, e, i, prev)
     }
     // A warm-up you changed is yours from now on ("Your last session" carries it, #525).
     e.sets[i] = markWarmupEdited(e.sets[i], field)

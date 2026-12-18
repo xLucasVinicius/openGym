@@ -48,7 +48,10 @@ export const warmupModeOf = cfg => (WARMUP_MODES.includes(cfg?.warmup) ? cfg.war
 // Lifts that move several joints under load. Read off the name, because the catalogue has no
 // such field; the isolation words win, so a "leg extension" or a "calf press" is not a squat.
 const COMPOUND = /squat|deadlift|\bpress\b|\brow\b|rowing|pull-?up|chin-?up|\bdips?\b|lunge|clean|snatch|jerk|thrust|good ?morning|step-?up|push-?up|leg press|hack|rack pull|pulldown|pull-down|swing|carry|floor press|landmine/i
-const ISOLATION = /curl|extension|raise|\bfly\b|flye|kickback|shrug|calf|crunch|pullover|pushdown|push-down|face pull|wrist|adduct|abduct|lateral|stretch|twist|\bsit-?up/i
+// "lateral" and "twist" are whole words: a bare substring read "unilateral row", "ipsilateral
+// split squat" and "twisting row" as isolation, and so did "lateral pulldown" and "lateral lunge",
+// which are a lat pulldown and a side lunge. Those lost their warm-ups under "Auto for compounds".
+const ISOLATION = /curl|extension|raise|\bfly\b|flye|kickback|shrug|calf|crunch|pullover|pushdown|push-down|face pull|wrist|adduct|abduct|\blateral\b(?! (?:pull-?down|wide pulldown|high row|lunge|squat|step))|stretch|\btwist\b|\bsit-?up/i
 const SOFT_CATS = new Set(['stretching', 'mobility', 'yoga', 'pilates', 'cardio', 'rehab'])
 
 /** Whether an exercise is a compound lift, for "Auto for compounds". */
@@ -226,3 +229,24 @@ export const sameOwnRows = (a, b) => JSON.stringify((a || []).map(cleanOwnRow)) 
 
 /** A block as one short line: "Bar × 10 · 40% × 5 · 60% × 3". `bar` is the translated word. */
 export const ownRowsLine = (rows, bar = 'Bar') => (rows || []).map(r => isoRun((r.wb ? bar : r.wp === 0 ? '0' : r.wp + '%') + ' × ' + r.r)).join(' · ')
+
+/**
+ * The warm-up block rebuilt for a new first work weight, when the rows in front of it are still
+ * the untouched block of the old weight. That covers an exercise that opened cold (no weight in
+ * the routine, no history: nothing to take a share of) and is brought up to weight a step or a
+ * digit at a time: "4" then "43", or + from 0, where the first light values round every rung away.
+ * Null, so the caller re-aims as before, when a set is done, a warm-up was changed by hand, the
+ * warm-ups are not the old weight's block (you deleted or added some), or the source is not auto
+ * or own.
+ */
+const rowKey = rows => JSON.stringify(rows.map(r => [Number(r.w) || 0, isSideSetRow(r) ? [r.sides.L?.r, r.sides.R?.r] : Number(r.r) || 0]))
+export function rebuiltWarmupBlock(S, cfg, rows, prev, opts) {
+  if (!(workLoadOf(rows) > 0) || (rows || []).some(r => r.done)) return null
+  const warm = rows.filter(isWarmupRow)
+  if (warm.some(r => r.edited)) return null
+  const work = rows.filter(r => !isWarmupRow(r))
+  const before = warmupBlock(S, cfg, [{ ...work[0], w: Number(prev) || 0 }], opts)
+  if (before == null || rowKey(before) !== rowKey(warm)) return null
+  const block = warmupBlock(S, cfg, work, opts)
+  return block && block.length ? [...block, ...work] : null
+}

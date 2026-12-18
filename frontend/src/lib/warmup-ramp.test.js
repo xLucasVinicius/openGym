@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoRungs, rungRows, warmupSource, warmupBlock, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
+import { autoRungs, rungRows, warmupSource, warmupBlock, rebuiltWarmupBlock, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
 import { snapDown, rungWeight } from './warmup-snap.js'
 import { liveReramp, rerampWarmups } from './history.ts'
 import { buildPlannedEntry, buildSessionEntries, buildSessionEntry } from './session-start.js'
@@ -22,6 +22,14 @@ describe('compound or isolation', () => {
     expect(isCompoundEx(CURL)).toBe(false)
     expect(isCompoundEx(RAISE)).toBe(false)
     expect(isCompoundEx(LEGEXT)).toBe(false)
+  })
+
+  it('lat pulldowns, unilateral rows, lateral lunges and twisting rows are compounds; a lateral raise is not', () => {
+    expect(isCompoundEx('1870')).toBe(true) // lever lateral pulldown (plate loaded)
+    expect(isCompoundEx('1313')).toBe(true) // lever unilateral row
+    expect(isCompoundEx('1410')).toBe(true) // barbell lateral lunge
+    expect(isCompoundEx('4048')).toBe(true) // dumbbell ipsilateral split squat
+    expect(isCompoundEx('0334')).toBe(false) // dumbbell lateral raise
   })
 })
 
@@ -224,5 +232,41 @@ describe('saving today’s warm-ups as your own', () => {
   })
   it('a block of your own with nothing to warm up toward is empty', () => {
     expect(warmupBlock(state(), cfg(BENCH, { weight: 0, warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }), [{ w: 0, r: 5 }], { grid: 2.5 })).toEqual([])
+  })
+})
+
+describe('an exercise that opened with no work weight', () => {
+  const own = [{ wp: 50, r: 10 }, { wp: 75, r: 8 }, { wp: 90, r: 5 }]
+  const PULLDOWN = '0198'
+  const c = cfg(PULLDOWN, { sets: 2, reps: 6, weight: 0, warmup: 'own', warmupRows: own })
+  const opts = { grid: 2.5, floor: 0, unit: 'kg' }
+  // What the screen does: each keystroke or + sets the first work set and cascades to the next.
+  const type = (rows, w) => {
+    const prev = rows.find(r => !isWarmupRow(r)).w
+    const next = rows.map(r => (isWarmupRow(r) ? r : { ...r, w }))
+    return rebuiltWarmupBlock(state(), c, next, prev, opts) || next
+  }
+
+  it('gets its "My own" rows when 43 is typed a digit at a time', () => {
+    let rows = planned(state(), c).sets
+    expect(warm(rows)).toEqual([])
+    rows = type(type(rows, 4), 43)
+    expect(pairs(rows)).toEqual([[20, 10], [30, 8], [37.5, 5]])
+    expect(rows.filter(r => !isWarmupRow(r)).map(r => r.w)).toEqual([43, 43])
+  })
+
+  it('gets them too when the weight is stepped up with + from 0', () => {
+    let rows = planned(state(), c).sets
+    for (let w = 2.5; w <= 40; w += 2.5) rows = type(rows, w)
+    expect(pairs(rows)).toEqual([[20, 10], [30, 8], [35, 5]])
+  })
+
+  it('leaves the rows alone once a set is done, a warm-up was edited or deleted', () => {
+    const rows = type(planned(state(), c).sets, 40)
+    const work = rows.filter(r => !isWarmupRow(r))
+    expect(rebuiltWarmupBlock(state(), c, rows.map(r => (r === work[0] ? { ...r, w: 45, done: true } : r)), 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), c, [{ ...rows[0], edited: true }, ...rows.slice(1)], 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), c, work.map(r => ({ ...r, w: 45 })), 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), { ...c, warmup: 'none' }, work, 0, opts)).toBeNull()
   })
 })
