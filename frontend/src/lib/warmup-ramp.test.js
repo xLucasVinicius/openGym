@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoRungs, rungRows, warmupSource, warmupBlock, blockOnFirstWeight, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
+import { autoRungs, rungRows, warmupSource, warmupBlock, rebuiltWarmupBlock, isCompoundEx, ownRowsFromSession, cleanOwnRow, ownRowsOf, withWarmupBlock, warmupAutoOf, rampOf } from './warmup-ramp.js'
 import { snapDown, rungWeight } from './warmup-snap.js'
 import { liveReramp, rerampWarmups } from './history.ts'
 import { buildPlannedEntry, buildSessionEntries, buildSessionEntry } from './session-start.js'
@@ -236,24 +236,37 @@ describe('saving today’s warm-ups as your own', () => {
 })
 
 describe('an exercise that opened with no work weight', () => {
-  const own = [{ wp: 40, r: 10 }, { wp: 60, r: 6 }, { wp: 80, r: 3 }]
-  const c = cfg(LEGEXT, { weight: 0, warmup: 'own', warmupRows: own })
+  const own = [{ wp: 50, r: 10 }, { wp: 75, r: 8 }, { wp: 90, r: 5 }]
+  const PULLDOWN = '0198'
+  const c = cfg(PULLDOWN, { sets: 2, reps: 6, weight: 0, warmup: 'own', warmupRows: own })
   const opts = { grid: 2.5, floor: 0, unit: 'kg' }
+  // What the screen does: each keystroke or + sets the first work set and cascades to the next.
+  const type = (rows, w) => {
+    const prev = rows.find(r => !isWarmupRow(r)).w
+    const next = rows.map(r => (isWarmupRow(r) ? r : { ...r, w }))
+    return rebuiltWarmupBlock(state(), c, next, prev, opts) || next
+  }
 
-  it('opens with no warm-ups, and gets "My own" rows when the first weight is typed', () => {
-    const e = planned(state(), c)
-    expect(warm(e.sets)).toEqual([])
-    const typed = e.sets.map((r, i) => (i === 0 ? { ...r, w: 50 } : r))
-    const out = blockOnFirstWeight(state(), c, typed, 0, opts)
-    expect(pairs(out)).toEqual([[20, 10], [30, 6], [40, 3]])
-    expect(out.filter(r => !isWarmupRow(r))).toHaveLength(typed.length)
+  it('gets its "My own" rows when 43 is typed a digit at a time', () => {
+    let rows = planned(state(), c).sets
+    expect(warm(rows)).toEqual([])
+    rows = type(type(rows, 4), 43)
+    expect(pairs(rows)).toEqual([[20, 10], [30, 8], [37.5, 5]])
+    expect(rows.filter(r => !isWarmupRow(r)).map(r => r.w)).toEqual([43, 43])
   })
 
-  it('leaves a block alone once there is one, after a done set, or when the old weight was real', () => {
-    const rows = [{ w: 50, r: 8, done: false }, { w: 50, r: 8, done: false }]
-    expect(blockOnFirstWeight(state(), c, rows, 40, opts)).toBeNull()
-    expect(blockOnFirstWeight(state(), c, [{ ...rows[0], done: true }, rows[1]], 0, opts)).toBeNull()
-    expect(blockOnFirstWeight(state(), c, [{ w: 20, r: 10, warmup: true, phase: 'warmup' }, ...rows], 0, opts)).toBeNull()
-    expect(blockOnFirstWeight(state(), { ...c, warmup: 'none' }, rows, 0, opts)).toBeNull()
+  it('gets them too when the weight is stepped up with + from 0', () => {
+    let rows = planned(state(), c).sets
+    for (let w = 2.5; w <= 40; w += 2.5) rows = type(rows, w)
+    expect(pairs(rows)).toEqual([[20, 10], [30, 8], [35, 5]])
+  })
+
+  it('leaves the rows alone once a set is done, a warm-up was edited or deleted', () => {
+    const rows = type(planned(state(), c).sets, 40)
+    const work = rows.filter(r => !isWarmupRow(r))
+    expect(rebuiltWarmupBlock(state(), c, rows.map(r => (r === work[0] ? { ...r, w: 45, done: true } : r)), 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), c, [{ ...rows[0], edited: true }, ...rows.slice(1)], 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), c, work.map(r => ({ ...r, w: 45 })), 40, opts)).toBeNull()
+    expect(rebuiltWarmupBlock(state(), { ...c, warmup: 'none' }, work, 0, opts)).toBeNull()
   })
 })

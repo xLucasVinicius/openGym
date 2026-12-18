@@ -231,15 +231,22 @@ export const sameOwnRows = (a, b) => JSON.stringify((a || []).map(cleanOwnRow)) 
 export const ownRowsLine = (rows, bar = 'Bar') => (rows || []).map(r => isoRun((r.wb ? bar : r.wp === 0 ? '0' : r.wp + '%') + ' × ' + r.r)).join(' · ')
 
 /**
- * The warm-up block an exercise missed because it opened with no work weight, built when the first
- * work set gets its first weight mid-workout. A new exercise with "My own" or Auto opened cold:
- * warmupBlock has no weight to take a share of, and liveReramp only re-aims rows that exist.
- * Null when nothing is due: the old weight was a real one, a warm-up row is already there (yours,
- * or one you kept after deleting the rest), a set is already done, or the source is not auto or own.
+ * The warm-up block rebuilt for a new first work weight, when the rows in front of it are still
+ * the untouched block of the old weight. That covers an exercise that opened cold (no weight in
+ * the routine, no history: nothing to take a share of) and is brought up to weight a step or a
+ * digit at a time: "4" then "43", or + from 0, where the first light values round every rung away.
+ * Null, so the caller re-aims as before, when a set is done, a warm-up was changed by hand, the
+ * warm-ups are not the old weight's block (you deleted or added some), or the source is not auto
+ * or own.
  */
-export function blockOnFirstWeight(S, cfg, rows, prev, opts) {
-  if (Number(prev) > 0 || !(workLoadOf(rows) > 0)) return null
-  if ((rows || []).some(r => isWarmupRow(r) || r.done)) return null
-  const block = warmupBlock(S, cfg, rows, opts)
-  return block && block.length ? [...block, ...rows] : null
+const rowKey = rows => JSON.stringify(rows.map(r => [Number(r.w) || 0, isSideSetRow(r) ? [r.sides.L?.r, r.sides.R?.r] : Number(r.r) || 0]))
+export function rebuiltWarmupBlock(S, cfg, rows, prev, opts) {
+  if (!(workLoadOf(rows) > 0) || (rows || []).some(r => r.done)) return null
+  const warm = rows.filter(isWarmupRow)
+  if (warm.some(r => r.edited)) return null
+  const work = rows.filter(r => !isWarmupRow(r))
+  const before = warmupBlock(S, cfg, [{ ...work[0], w: Number(prev) || 0 }], opts)
+  if (before == null || rowKey(before) !== rowKey(warm)) return null
+  const block = warmupBlock(S, cfg, work, opts)
+  return block && block.length ? [...block, ...work] : null
 }

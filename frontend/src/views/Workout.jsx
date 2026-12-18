@@ -59,7 +59,7 @@ import { progressionGuidance } from '../lib/progression-copy.js'
 import { rpeAs } from '../lib/programmes.js'
 import { buildPlannedEntry, buildSessionEntry, plannedConfigOf, builtOutOfProgression } from '../lib/session-start.js'
 import { routineChangesFromEntry, updateRoutineFromEntry, routineSlotIndex, ownWarmupsChange, keepOwnWarmups, replaceSlotExercise } from '../lib/routines.ts'
-import { ownRowsLine, blockOnFirstWeight } from '../lib/warmup-ramp.js'
+import { ownRowsLine, rebuiltWarmupBlock } from '../lib/warmup-ramp.js'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 // Opened in the same tick as the menu closes, like every other sheet from that menu: a sheet that
 // opened a moment later (after a dynamic import) took the menu's history entry with it on close.
@@ -166,16 +166,16 @@ function StartChooser() {
 // The open warm-ups follow the first work set when its weight changes mid-workout (#156,
 // lib/history.js liveReramp): 100 → 110 and the rungs not done yet move with it, on this gym's
 // plates. A rung you typed yourself or already did stays. `e` is the entry in its own unit.
-// An exercise that opened with no work weight (a new one, no weight in the routine) had nothing to
-// build its auto or "My own" block from, so it opened with none; the first weight typed into the
-// first work set builds it then (lib/warmup-ramp.js blockOnFirstWeight). `prev` is that set's old weight.
+// An auto or "My own" block nobody touched is built again for the new weight (lib/warmup-ramp.js
+// rebuiltWarmupBlock), so an exercise that opened with no weight gets its warm-ups once you type
+// one, a digit or a + at a time. `prev` is the first work set's old weight.
 function rerampOpen(s, e, i, prev) {
   if (!e?.sets || isWarmupRow(e.sets[i]) || e.sets.findIndex(x => !isWarmupRow(x)) !== i) return
   const cfg = { ...(e.target || {}), id: e.id }
   if (modeOf(cfg) !== 'reps') return
   const V = exView(s, e.id)
   const opts = { grid: dropGrid(V, cfg), floor: barFloor(V, e.id), unit: V.unit }
-  const built = blockOnFirstWeight(V, cfg, e.sets, prev, opts)
+  const built = rebuiltWarmupBlock(V, cfg, e.sets, prev, opts)
   if (built) { e.sets = built; return }
   e.sets = liveReramp(e.sets, opts.grid, opts.floor, isAssisted(cfg))
 }
